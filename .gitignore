@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.agents/
+
+# Build outputs
+dist/
+build/
+.turbo/
+.expo/
+web-build/
+
+# Environment and secrets (never commit real credentials)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Native build artifacts
+android/
+ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Logs and OS files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+coverage/

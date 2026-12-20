@@ -1,0 +1,26 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Why: With node-linker=hoisted for Expo Metro, any React or Zod version skew across
+# apps/web and apps/mobile causes hook errors or failed Android builds. Pinning shared
+# versions in pnpm's catalog enforces one single version across every workspace (Spec 0001).
+catalog:
+  react: "19.3.1"
+  react-dom: "19.3.1"
+  "@types/react": "^19.1.1"
+  zod: "^3.25.0"
+  typescript: "^5.8.3"
+  "@reduxjs/toolkit": "^2.8.2"
+  react-redux: "^9.2.0"
+
+# Why: pnpm v12 blocks postinstall scripts by default for supply chain safety.
+# Explicitly allowlist only the native/build packages this stack needs (Prisma and esbuild).
+allowBuilds:
+  "@prisma/client": true
+  "@prisma/engines": true
+  "prisma": true
+  "esbuild": true
+  "@scarf/scarf": false
+  "@parcel/watcher": false
+

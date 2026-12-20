@@ -1,0 +1,42 @@
+{
+  "name": "dispatchx",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint apps packages",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,json}\" \"packages/**/*.{ts,tsx,json}\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx,json}\" \"packages/**/*.{ts,tsx,json}\"",
+    "test": "turbo run test",
+    "dev": "turbo run dev",
+    "dev:api": "pnpm --filter @dispatchx/api dev",
+    "dev:web": "pnpm --filter @dispatchx/web dev",
+    "dev:mobile": "pnpm --filter @dispatchx/mobile dev",
+    "prepare": "husky",
+    "clean": "turbo run clean"
+  },
+  "lint-staged": {
+    "{apps,packages}/**/*.{ts,tsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "{apps,packages}/**/*.json": [
+      "prettier --write"
+    ]
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.3",
+    "turbo": "^2.5.4",
+    "typescript": "catalog:",
+    "typescript-eslint": "^8.76.0"
+  }
+}

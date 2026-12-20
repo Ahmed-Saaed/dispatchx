@@ -1,0 +1,68 @@
+{
+  "skills": {
+    "build-modern-redux-apps/modern-redux": {
+      "commit": "53d701b699b402b5baf1bae740f7c5c82a48f171",
+      "computedHash": "00636eeaa4b940010fef6cf9b706df71a49b835196c8d8bfdd265d848bc9e94d",
+      "skillPath": "packages/toolkit/skills/build-modern-redux-apps/modern-redux/SKILL.md",
+      "source": "reduxjs/redux-toolkit",
+      "sourceType": "github"
+    },
+    "expo-dev-client": {
+      "commit": "759923e0f388dbdab41d014a47fbf87a74bf6621",
+      "computedHash": "e04d875eff8cbe80ff8179179eea3ed82865c9dbb9eb3172c831dcb4d94e632c",
+      "skillPath": "plugins/expo/skills/expo-dev-client/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "nestjs-best-practices": {
+      "commit": "3986e0cede33958e000f959031cbee0cd83c2941",
+      "computedHash": "15dfabf74412bab8e6232cbe111b56048aac496d2f151a08995f305475d82fad",
+      "skillPath": "skills/nestjs-best-practices/SKILL.md",
+      "source": "Kadajett/agent-nestjs-skills",
+      "sourceType": "github"
+    },
+    "playwright-cli": {
+      "commit": "d699ce8a1bab86b75e25caf3c465b821b1ca24a1",
+      "computedHash": "96f6387ae279535deef88f8cb397c60b5bc4a3902c7f987e1b44920f746cd277",
+      "skillPath": "skills/playwright-cli/SKILL.md",
+      "source": "microsoft/playwright-cli",
+      "sourceType": "github"
+    },
+    "prisma-client-api": {
+      "commit": "76973cd0a86111a590b20fa3a2f7549b2eba0988",
+      "computedHash": "74f1588304b61af83b53ab51f6cf3b53b1661fdbdc5f38e7e2c6d0fc354c6e61",
+      "skillPath": "prisma-client-api/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "prisma-database-setup": {
+      "commit": "76973cd0a86111a590b20fa3a2f7549b2eba0988",
+      "computedHash": "79848d903a92d69c3ee173fe26e565381b7b8a2ca66f82da156093e981087ce5",
+      "skillPath": "prisma-database-setup/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
+    },
+    "sentry-nestjs-sdk": {
+      "commit": "0fb614728124f527c52f9e0e7ecbb93a6c1c6d3b",
+      "computedHash": "d25ea85ceb5f689076df9d78e0c9368c07fcb8eeecdd9e2d5b8c93527a5b014f",
+      "skillPath": "skills-legacy/sentry-nestjs-sdk/SKILL.md",
+      "source": "getsentry/sentry-for-ai",
+      "sourceType": "github"
+    },
+    "sentry-sdk-setup": {
+      "commit": "0fb614728124f527c52f9e0e7ecbb93a6c1c6d3b",
+      "computedHash": "8f8e683976b5a99efaf9c0b11715013319e2ef2b9694ae5d6c517ae2ceedbc41",
+      "skillPath": "skills-legacy/sentry-sdk-setup/SKILL.md",
+      "source": "getsentry/sentry-for-ai",
+      "sourceType": "github"
+    },
+    "turborepo": {
+      "commit": "a2aea3fb97abd886a899fa6bbeb5bc671be8c0db",
+      "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4",
+      "skillPath": "skills/turborepo/SKILL.md",
+      "source": "vercel/turborepo",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

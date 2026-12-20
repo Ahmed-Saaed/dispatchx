@@ -1,0 +1,442 @@
+// Why: Full 14 table DispatchX operational baseline schema (Spec 0002).
+// Every tenant owned table carries organizationId and @@unique([organizationId, id]),
+// and every tenant to tenant relation uses a composite (organizationId, <fk>) foreign key
+// with Restrict actions so PostgreSQL physically blocks cross organization links.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Shared client facing enums (mirrored in @dispatchx/domain)
+// ---------------------------------------------------------------------------
+
+enum DeliveryStatus {
+  queued
+  assigned
+  accepted
+  en_route
+  arrived
+  delivered
+  failed
+  exception
+  cancelled
+}
+
+enum UserRole {
+  dispatcher
+  driver
+  operations_manager
+}
+
+enum Locale {
+  en
+  ar
+}
+
+enum DeliveryPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+enum VehicleType {
+  motorcycle
+  car
+  van
+  bicycle
+  other
+}
+
+enum DriverActiveStatus {
+  available
+  on_shift
+  offline
+  inactive
+}
+
+enum StopType {
+  pickup
+  dropoff
+}
+
+enum StopStatus {
+  pending
+  arrived
+  completed
+  skipped
+  failed
+}
+
+enum ProofType {
+  photo
+  pin
+  otp
+}
+
+enum LocationSource {
+  simulated
+  foreground
+  background
+}
+
+// ---------------------------------------------------------------------------
+// API internal enums
+// ---------------------------------------------------------------------------
+
+enum MembershipStatus {
+  active
+  suspended
+}
+
+enum VehicleActiveStatus {
+  active
+  inactive
+}
+
+enum DeliveryEventSource {
+  dispatcher
+  driver
+  system
+}
+
+enum OutboxAggregateType {
+  delivery
+  driver
+}
+
+enum PushPlatform {
+  android
+  ios
+}
+
+// ---------------------------------------------------------------------------
+// Global identity & tenant root models
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                  String
+  slug                  String   @unique
+  defaultTimezone       String   @default("Africa/Cairo") @map("default_timezone")
+  locationRetentionDays Int      @default(30) @map("location_retention_days")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships     Membership[]
+  invites         OrganizationInvite[]
+  vehicles        Vehicle[]
+  deliveries      Delivery[]
+  realtimeOutbox  RealtimeOutbox[]
+
+  @@map("organizations")
+}
+
+model User {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String   @unique
+  displayName     String   @map("display_name")
+  passwordHash    String?  @map("password_hash")
+  preferredLocale Locale   @default(en) @map("preferred_locale")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships Membership[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Tenant owned models (all carry organizationId + @@unique([organizationId, id]))
+// ---------------------------------------------------------------------------
+
+model Membership {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  role           UserRole
+  status         MembershipStatus @default(active)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization      Organization         @relation(fields: [organizationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  user              User                 @relation(fields: [userId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  sentInvites       OrganizationInvite[] @relation("InviteSender")
+  refreshTokens     RefreshToken[]
+  driverProfile     DriverProfile?
+  createdDeliveries Delivery[]           @relation("DeliveryCreator")
+  deliveryEvents    DeliveryEvent[]      @relation("DeliveryEventActor")
+  uploadedProofs    ProofOfDelivery[]    @relation("ProofUploader")
+  devicePushTokens  DevicePushToken[]
+
+  @@unique([organizationId, userId])
+  @@unique([organizationId, id])
+  @@index([organizationId, role, status])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model OrganizationInvite {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  email           String
+  role            UserRole
+  tokenHash       String    @unique @map("token_hash")
+  invitedByUserId String    @map("invited_by_user_id") @db.Uuid
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  invitedBy    Membership   @relation("InviteSender", fields: [organizationId, invitedByUserId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, email])
+  @@index([organizationId, expiresAt])
+  @@map("organization_invites")
+}
+
+model RefreshToken {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  familyId          String    @map("family_id") @db.Uuid
+  deviceLabel       String?   @map("device_label")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedByTokenId String?   @map("replaced_by_token_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  membership      Membership     @relation(fields: [organizationId, userId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+  replacedByToken RefreshToken?  @relation("RefreshTokenReplacement", fields: [organizationId, replacedByTokenId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+  replacesTokens  RefreshToken[] @relation("RefreshTokenReplacement")
+
+  @@unique([organizationId, id])
+  @@index([familyId])
+  @@index([organizationId, userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model Vehicle {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  label         String
+  type          VehicleType
+  plateNumber   String?             @map("plate_number")
+  activeStatus  VehicleActiveStatus @default(active) @map("active_status")
+  deactivatedAt DateTime?           @map("deactivated_at") @db.Timestamptz(6)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  driverProfiles DriverProfile[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, activeStatus])
+  @@map("vehicles")
+}
+
+model DriverProfile {
+  id                       String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId           String             @map("organization_id") @db.Uuid
+  userId                   String             @map("user_id") @db.Uuid
+  vehicleId                String?            @map("vehicle_id") @db.Uuid
+  activeStatus             DriverActiveStatus @default(offline) @map("active_status")
+  deactivatedAt            DateTime?          @map("deactivated_at") @db.Timestamptz(6)
+  locationConsentGrantedAt DateTime?          @map("location_consent_granted_at") @db.Timestamptz(6)
+  lastLat                  Float?             @map("last_lat") @db.DoublePrecision
+  lastLng                  Float?             @map("last_lng") @db.DoublePrecision
+  lastAccuracyM            Float?             @map("last_accuracy_m") @db.DoublePrecision
+  lastLocationCapturedAt   DateTime?          @map("last_location_captured_at") @db.Timestamptz(6)
+  lastLocationReceivedAt   DateTime?          @map("last_location_received_at") @db.Timestamptz(6)
+  lastLocationIsSimulated  Boolean            @default(false) @map("last_location_is_simulated")
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  membership         Membership       @relation(fields: [organizationId, userId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+  vehicle            Vehicle?         @relation(fields: [organizationId, vehicleId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+  assignedDeliveries Delivery[]       @relation("AssignedDriver")
+  locations          DriverLocation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, userId])
+  @@index([organizationId, activeStatus])
+  @@index([organizationId, lastLocationReceivedAt])
+  @@map("driver_profiles")
+}
+
+model Delivery {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String           @map("organization_id") @db.Uuid
+  referenceCode       String           @map("reference_code")
+  recipientLabel      String           @map("recipient_label")
+  destinationAddress  String           @map("destination_address")
+  destinationLat      Float            @map("destination_lat") @db.DoublePrecision
+  destinationLng      Float            @map("destination_lng") @db.DoublePrecision
+  priority            DeliveryPriority @default(normal)
+  deliveryWindowStart DateTime?        @map("delivery_window_start") @db.Timestamptz(6)
+  deliveryWindowEnd   DateTime?        @map("delivery_window_end") @db.Timestamptz(6)
+  status              DeliveryStatus   @default(queued)
+  assignedDriverId    String?          @map("assigned_driver_id") @db.Uuid
+  createdByUserId     String           @map("created_by_user_id") @db.Uuid
+  version             Int              @default(0)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  assignedDriver DriverProfile?    @relation("AssignedDriver", fields: [organizationId, assignedDriverId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+  createdBy      Membership        @relation("DeliveryCreator", fields: [organizationId, createdByUserId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+  stops          DeliveryStop[]
+  events         DeliveryEvent[]
+  proofs         ProofOfDelivery[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, referenceCode])
+  @@index([organizationId, status, priority, createdAt])
+  @@index([organizationId, assignedDriverId, status])
+  @@map("deliveries")
+}
+
+model DeliveryStop {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  deliveryId     String     @map("delivery_id") @db.Uuid
+  sequence       Int
+  stopType       StopType   @default(dropoff) @map("stop_type")
+  address        String
+  lat            Float      @db.DoublePrecision
+  lng            Float      @db.DoublePrecision
+  instructions   String?
+  status         StopStatus @default(pending)
+  completedAt    DateTime?  @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  delivery Delivery @relation(fields: [organizationId, deliveryId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, deliveryId, sequence])
+  @@index([organizationId, deliveryId, sequence])
+  @@map("delivery_stops")
+}
+
+model DeliveryEvent {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String              @map("organization_id") @db.Uuid
+  deliveryId       String              @map("delivery_id") @db.Uuid
+  actorUserId      String?             @map("actor_user_id") @db.Uuid
+  // Why: Non null actorKey ('system' or actorUserId text) lets Prisma manage the idempotency
+  // unique index natively without NULLS NOT DISTINCT shadow database drift.
+  actorKey         String              @map("actor_key")
+  eventType        String              @map("event_type")
+  fromStatus       DeliveryStatus?     @map("from_status")
+  toStatus         DeliveryStatus      @map("to_status")
+  source           DeliveryEventSource
+  reason           String?
+  occurredAtServer DateTime            @default(now()) @map("occurred_at_server") @db.Timestamptz(6)
+  clientOccurredAt DateTime?           @map("client_occurred_at") @db.Timestamptz(6)
+  idempotencyKey   String              @map("idempotency_key") @db.Uuid
+  payload          Json?
+
+  delivery Delivery    @relation(fields: [organizationId, deliveryId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+  actor    Membership? @relation("DeliveryEventActor", fields: [organizationId, actorUserId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, actorKey, idempotencyKey])
+  @@index([organizationId, deliveryId, occurredAtServer])
+  @@map("delivery_events")
+}
+
+model DriverLocation {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String         @map("organization_id") @db.Uuid
+  driverProfileId  String         @map("driver_profile_id") @db.Uuid
+  lat              Float          @db.DoublePrecision
+  lng              Float          @db.DoublePrecision
+  accuracyM        Float          @map("accuracy_m") @db.DoublePrecision
+  heading          Float?         @db.DoublePrecision
+  speed            Float?         @db.DoublePrecision
+  capturedAtDevice DateTime       @map("captured_at_device") @db.Timestamptz(6)
+  receivedAtServer DateTime       @default(now()) @map("received_at_server") @db.Timestamptz(6)
+  isSimulated      Boolean        @default(false) @map("is_simulated")
+  source           LocationSource
+
+  driverProfile DriverProfile @relation(fields: [organizationId, driverProfileId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, driverProfileId, receivedAtServer(sort: Desc)])
+  @@index([organizationId, receivedAtServer])
+  @@map("driver_locations")
+}
+
+model ProofOfDelivery {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  deliveryId       String    @map("delivery_id") @db.Uuid
+  uploadedByUserId String    @map("uploaded_by_user_id") @db.Uuid
+  proofType        ProofType @default(photo) @map("proof_type")
+  objectKey        String?   @map("object_key")
+  contentType      String?   @map("content_type")
+  sizeBytes        Int?      @map("size_bytes")
+  recipientLabel   String?   @map("recipient_label")
+  metadata         Json?
+  capturedAt       DateTime  @map("captured_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  delivery   Delivery   @relation(fields: [organizationId, deliveryId], references: [organizationId, id], onUpdate: Restrict, onDelete: Restrict)
+  uploadedBy Membership @relation("ProofUploader", fields: [organizationId, uploadedByUserId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, objectKey])
+  @@index([organizationId, deliveryId])
+  @@map("proofs_of_delivery")
+}
+
+model RealtimeOutbox {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sequence       BigInt              @unique @default(autoincrement())
+  organizationId String              @map("organization_id") @db.Uuid
+  eventType      String              @map("event_type")
+  aggregateType  OutboxAggregateType @map("aggregate_type")
+  aggregateId    String              @map("aggregate_id") @db.Uuid
+  payload        Json
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt    DateTime?           @map("published_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([publishedAt, sequence])
+  @@index([organizationId, sequence])
+  @@map("realtime_outbox")
+}
+
+model DevicePushToken {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  platform       PushPlatform
+  token          String
+  isActive       Boolean      @default(true) @map("is_active")
+  lastSeenAt     DateTime     @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt      DateTime?    @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  membership Membership @relation(fields: [organizationId, userId], references: [organizationId, userId], onUpdate: Restrict, onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, token])
+  @@index([organizationId, userId, isActive])
+  @@map("device_push_tokens")
+}

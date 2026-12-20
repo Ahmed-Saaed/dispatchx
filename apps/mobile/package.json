@@ -1,0 +1,33 @@
+{
+  "name": "@dispatchx/mobile",
+  "version": "0.0.1",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start --dev-client",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('.expo', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@dispatchx/contracts": "workspace:*",
+    "@dispatchx/domain": "workspace:*",
+    "@reduxjs/toolkit": "catalog:",
+    "expo": "^58.1.4",
+    "expo-constants": "^58.0.0",
+    "expo-dev-client": "^58.0.23",
+    "expo-linking": "^58.0.0",
+    "expo-router": "^58.1.1",
+    "expo-status-bar": "^58.0.0",
+    "react": "catalog:",
+    "react-native": "0.89.1",
+    "react-native-safe-area-context": "^5.4.0",
+    "react-native-screens": "^4.11.0",
+    "react-redux": "catalog:"
+  },
+  "devDependencies": {
+    "@dispatchx/config": "workspace:*",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}

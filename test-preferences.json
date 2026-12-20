@@ -1,0 +1,15 @@
+{
+  "tool": "vitest",
+  "gate": null,
+  "additionalTools": ["jest", "supertest", "@nestjs/testing"],
+  "e2eTool": "none",
+  "testDir": "beside the source",
+  "filePattern": "*.test.ts",
+  "packageManager": "pnpm",
+  "workspaceTools": {
+    "packages/*": "vitest",
+    "apps/web": "vitest",
+    "apps/api": "jest",
+    "apps/mobile": "jest"
+  }
+}

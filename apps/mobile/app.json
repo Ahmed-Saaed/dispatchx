@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "DispatchX Driver",
+    "slug": "dispatchx-driver",
+    "version": "0.0.1",
+    "scheme": "dispatchx",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.dispatchx.driver"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "root": "./src/app"
+        }
+      ]
+    ]
+  }
+}
